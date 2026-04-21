@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  frontend-borne:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: file-attente/borne:latest
+    container_name: file_attente_borne
+    ports:
+      - "3001:80"
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s

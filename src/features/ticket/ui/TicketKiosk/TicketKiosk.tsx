@@ -1,18 +1,21 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { supabase } from "../../../../shared/api/supabaseClient";
 import type { Service, Agence } from "../../../../shared/types";
 import "./TicketKiosk.css";
 
 interface Props {
   userAgenceId: string | null;
+  services: Service[];
+  priorities: any[];
+  agence: Agence | null;
+  schemaName: string | null;
 }
 
-export const TicketKiosk: React.FC<Props> = ({ userAgenceId }) => {
+export const TicketKiosk: React.FC<Props> = ({ userAgenceId, services: initialServices, priorities, agence: initialAgence, schemaName }) => {
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [services, setServices] = useState<Service[]>([]);
-  const [agence, setAgence] = useState<Agence | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [services, setServices] = useState<Service[]>(initialServices);
+  const [agence, setAgence] = useState<Agence | null>(initialAgence);
+  const [loading, setLoading] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeAgenceId, setActiveAgenceId] = useState<string | null>(() => {
     return userAgenceId || null;
@@ -24,6 +27,14 @@ export const TicketKiosk: React.FC<Props> = ({ userAgenceId }) => {
       setActiveAgenceId(userAgenceId);
     }
   }, [userAgenceId]);
+
+  useEffect(() => {
+    setServices(initialServices);
+  }, [initialServices]);
+
+  useEffect(() => {
+    setAgence(initialAgence);
+  }, [initialAgence]);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -51,97 +62,8 @@ export const TicketKiosk: React.FC<Props> = ({ userAgenceId }) => {
     }
   };
 
-  const fetchData = useCallback(async () => {
-    console.log(
-      "TicketKiosk: fetchData starting with activeAgenceId:",
-      activeAgenceId,
-    );
-    if (!activeAgenceId) {
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const { data: agenceData, error: agenceError } = await supabase
-        .from("agence")
-        .select("*")
-        .eq("id", activeAgenceId)
-        .single();
-
-      if (agenceError)
-        console.error("TicketKiosk: Error fetching agence:", agenceError);
-      if (agenceData) {
-        console.log("TicketKiosk: Agence info retrieved:", agenceData.nom);
-        setAgence(agenceData);
-      }
-
-      console.log(
-        "TicketKiosk: Fetching guichet_service for agence:",
-        activeAgenceId,
-      );
-      const { data: guichetServices, error } = await supabase
-        .from("guichet_service")
-        .select(
-          `
-                    service_id,
-                    service:service_id(id, nom_service)
-                `,
-        )
-        .eq("agence_id", activeAgenceId);
-
-      if (error) {
-        console.error("TicketKiosk: Supabase query error:", error);
-        throw error;
-      }
-
-      console.log(
-        "TicketKiosk: guichet_service count:",
-        guichetServices?.length || 0,
-      );
-
-      const uniqueServicesMap = new Map();
-      guichetServices?.forEach((item: unknown) => {
-        const row = item as { service: Service | Service[] | null };
-        const srv = Array.isArray(row.service) ? row.service[0] : row.service;
-        if (srv && !uniqueServicesMap.has(srv.id)) {
-          uniqueServicesMap.set(srv.id, srv);
-        }
-      });
-
-      const uniqueServices = Array.from(uniqueServicesMap.values());
-      console.log("TicketKiosk: Unique services count:", uniqueServices.length);
-      setServices(uniqueServices);
-    } catch (err) {
-      console.error("Erreur TicketKiosk fetchData:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeAgenceId]);
-
-  useEffect(() => {
-    fetchData();
-
-    const channel = supabase
-      .channel("kiosk-updates")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "guichet_service",
-          filter: `agence_id=eq.${activeAgenceId}`,
-        },
-        () => {
-          console.log("TicketKiosk: Realtime update received, re-fetching...");
-          fetchData();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [fetchData, activeAgenceId]);
+  // Suppression de fetchData et de l'abonnement Realtime Supabase
+  // Les données sont maintenant gérées par le parent (KioskPage)
 
   const { slug } = useParams<{ slug: string }>();
   const basePath = slug ? `/${slug}/borne` : "/ticket";
@@ -153,6 +75,8 @@ export const TicketKiosk: React.FC<Props> = ({ userAgenceId }) => {
         serviceName: service.nom_service,
         agenceId: activeAgenceId,
         agenceName: agence?.nom,
+        priorities: priorities,
+        schemaName: schemaName
       },
     });
   };

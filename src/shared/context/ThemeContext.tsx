@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { supabase } from "../api/supabaseClient";
+import { apiClient } from "../api/apiClient";
 
 interface ThemeColors {
   primaryColor: string;
@@ -48,28 +48,21 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [colors, setColors] = useState<ThemeColors>(DEFAULT_COLORS);
   const [loading, setLoading] = useState(true);
 
-  const fetchColors = useCallback(async () => {
-    try {
-      const { data, error } = await supabase
-        .from("app_settings")
-        .select("key, value")
-        .in("key", ["primary_color", "secondary_color"]);
-
-      if (error) {
-        console.error("Erreur chargement thème:", error);
+  const fetchColors = useCallback(async (slug?: string) => {
+    if (!slug) {
+        setCSSVariables(DEFAULT_COLORS);
+        setLoading(false);
         return;
-      }
-
-      if (data && data.length > 0) {
-        const newColors = { ...DEFAULT_COLORS };
-        for (const row of data) {
-          if (row.key === "primary_color") newColors.primaryColor = row.value;
-          if (row.key === "secondary_color") newColors.secondaryColor = row.value;
-        }
+    }
+    try {
+      const data = await apiClient.get(`/public/kiosk/resolve/${slug}`);
+      if (data && data.theme) {
+        const newColors = {
+            primaryColor: data.theme.primary_color,
+            secondaryColor: data.theme.secondary_color
+        };
         setColors(newColors);
         setCSSVariables(newColors);
-      } else {
-        setCSSVariables(DEFAULT_COLORS);
       }
     } catch (err) {
       console.error("Exception thème:", err);
@@ -80,52 +73,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   useEffect(() => {
-    fetchColors();
-
-    const channel = supabase
-      .channel("app_settings_changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "app_settings" },
-        () => {
-          fetchColors();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [fetchColors]);
+    // Le chargement initial se fera via KioskPage qui appellera applyColorsLocally
+    setLoading(false);
+  }, []);
 
 
   const applyColorsLocally = useCallback((newColors: ThemeColors) => {
+    setColors(newColors);
     setCSSVariables(newColors);
   }, []);
 
 
   const updateColors = useCallback(async (newColors: ThemeColors): Promise<{ success: boolean; error?: string }> => {
-    try {
-      const updates = [
-        { key: "primary_color", value: newColors.primaryColor, updated_at: new Date().toISOString() },
-        { key: "secondary_color", value: newColors.secondaryColor, updated_at: new Date().toISOString() },
-      ];
-
-      const { error } = await supabase
-        .from("app_settings")
-        .upsert(updates, { onConflict: "key" });
-
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
-      setColors(newColors);
-      setCSSVariables(newColors);
-      return { success: true };
-    } catch (err) {
-      const error = err as Error;
-      return { success: false, error: error.message };
-    }
+    // Cette fonction sera implémentée si on veut permettre à la borne de changer ses couleurs
+    // Pour l'instant, on se contente de l'application locale
+    setColors(newColors);
+    setCSSVariables(newColors);
+    return { success: true };
   }, []);
 
   return (

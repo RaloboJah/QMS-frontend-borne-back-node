@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { supabase } from "../../../shared/api/supabaseClient";
+import { apiClient } from "../../../shared/api/apiClient";
 import { KioskLogin } from "../../../pages/Kiosk/KioskLogin";
 
 interface KioskAuthGuardProps {
   agenceId?: string | null;
+  schemaName?: string | null;
   children: React.ReactNode;
 }
 
-export const KioskAuthGuard: React.FC<KioskAuthGuardProps> = ({ agenceId, children }) => {
+export const KioskAuthGuard: React.FC<KioskAuthGuardProps> = ({ agenceId, schemaName, children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -34,19 +35,16 @@ export const KioskAuthGuard: React.FC<KioskAuthGuardProps> = ({ agenceId, childr
       }
 
       try {
-        const { data, error } = await supabase.rpc("verify_kiosk_password", {
-          p_agence_id: agenceId,
-          p_password: "",
+        const data = await apiClient.post("/public/kiosk/verify-password", {
+          agence_id: agenceId,
+          password: "",
+          schema_name: schemaName
         });
 
-        if (error) throw error;
-
-
-        if (data === true) {
+        if (data.valid === true) {
           sessionStorage.setItem(authKey, "true");
           if (isMounted) setIsAuthenticated(true);
         } else {
-
           if (isMounted) setIsAuthenticated(false);
         }
       } catch (err) {
@@ -80,5 +78,5 @@ export const KioskAuthGuard: React.FC<KioskAuthGuardProps> = ({ agenceId, childr
 
   if (!agenceId || isAuthenticated) return <>{children}</>;
 
-  return <KioskLogin agenceId={agenceId} onSuccess={handleLoginSuccess} />;
+  return <KioskLogin agenceId={agenceId} schemaName={schemaName} onSuccess={handleLoginSuccess} />;
 };

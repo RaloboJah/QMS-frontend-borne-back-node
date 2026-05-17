@@ -1,14 +1,15 @@
 import React, { useState } from "react";
-import { supabase } from "../../shared/api/supabaseClient";
+import { apiClient } from "../../shared/api/apiClient";
 import { FiLock, FiArrowRight, FiShield } from "react-icons/fi";
 import "./KioskLogin.css";
 
 interface KioskLoginProps {
   agenceId: string;
+  schemaName?: string | null;
   onSuccess: () => void;
 }
 
-export const KioskLogin: React.FC<KioskLoginProps> = ({ agenceId, onSuccess }) => {
+export const KioskLogin: React.FC<KioskLoginProps> = ({ agenceId, schemaName, onSuccess }) => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -24,14 +25,13 @@ export const KioskLogin: React.FC<KioskLoginProps> = ({ agenceId, onSuccess }) =
     setError("");
 
     try {
-      const { data, error: rpcError } = await supabase.rpc("verify_kiosk_password", {
-        p_agence_id: agenceId,
-        p_password: password,
+      const data = await apiClient.post("/public/kiosk/verify-password", {
+        agence_id: agenceId,
+        password: password,
+        schema_name: schemaName
       });
 
-      if (rpcError) throw rpcError;
-
-      if (data === true) {
+      if (data.valid === true) {
         onSuccess();
       } else {
         setError("Mot de passe incorrect.");

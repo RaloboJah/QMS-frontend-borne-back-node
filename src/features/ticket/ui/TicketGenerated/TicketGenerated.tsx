@@ -116,7 +116,6 @@ async function printTicket(ticketData: {
   }
 }
 
-import { supabase } from "../../../../shared/api/supabaseClient";
 import { getPriorityWeight } from "../../../../shared/utils/priorityUtils";
 
 export const TicketGenerated: React.FC = () => {
@@ -153,8 +152,14 @@ export const TicketGenerated: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
 
   const basePath = slug ? `/${slug}/borne` : "/ticket";
-  const { ticket, serviceName, priorityName, agenceName } =
+  const { ticket, serviceName, priorityName, agenceName, peopleWaiting: initialPeopleWaiting } =
     location.state || {};
+
+  useEffect(() => {
+    if (initialPeopleWaiting !== undefined) {
+      setPeopleWaiting(initialPeopleWaiting);
+    }
+  }, [initialPeopleWaiting]);
 
   const attemptPrint = React.useCallback(
     async (waitingCount: number = peopleWaiting) => {
@@ -263,68 +268,14 @@ export const TicketGenerated: React.FC = () => {
   }, [attemptPrint, hasPrinted]);
 
   useEffect(() => {
-    console.log("USB disponible :", !!(navigator as unknown as NavigatorWithUSB).usb);
     if (!ticket || hasPrinted) return;
 
-    const fetchAndPrint = async () => {
-      let waitingCount = 0;
-
-      const ticketPriority = getPriorityWeight(ticket.niveau || "Normal");
-
-      const higherPriorityLevels: string[] = [];
-      if (ticketPriority > 0) higherPriorityLevels.push("VIP", "vip");
-      if (ticketPriority > 1) higherPriorityLevels.push("Urgent", "urgent");
-
-      let higherCount = 0;
-      if (higherPriorityLevels.length > 0) {
-        const { count: hc, error: hErr } = await supabase
-          .from("ticket")
-          .select("id", { count: "exact" })
-          .eq("agence_id", ticket.agence_id)
-          .eq("status", "waiting")
-          .in("niveau", higherPriorityLevels);
-
-        if (!hErr && hc !== null) {
-          higherCount = hc;
-        }
-      }
-
-      const currentLevel = ticket.niveau || "Normal";
-      const sameLevelVariants = [
-        currentLevel,
-        currentLevel.toLowerCase(),
-        currentLevel.charAt(0).toUpperCase() +
-          currentLevel.slice(1).toLowerCase(),
-      ];
-      const uniqueVariants = [...new Set(sameLevelVariants)];
-
-      const { count: sameCount, error: sErr } = await supabase
-        .from("ticket")
-        .select("id", { count: "exact" })
-        .eq("agence_id", ticket.agence_id)
-        .eq("status", "waiting")
-        .in("niveau", uniqueVariants)
-        .lt("created_at", ticket.created_at);
-
-      if (!sErr && sameCount !== null) {
-        waitingCount = higherCount + sameCount;
-      } else {
-        waitingCount = higherCount;
-      }
-
-      console.log(
-        `[DEBUG TICKETS] Total brut : ${higherCount} (Priorité supérieure) + ${sameCount || 0} (Même niveau avant vous) = ${waitingCount}`
-      );
-
-      // On n'utilise plus la division par le nombre de guichets pour afficher le nombre exact de personnes physiquement devant le client.
-      console.log("[DEBUG TICKETS] 👉 Total FINAL des personnes avant vous :", waitingCount);
-      setPeopleWaiting(waitingCount);
-
-      await attemptPrint(waitingCount);
+    const doPrint = async () => {
+      await attemptPrint(peopleWaiting);
     };
 
-    fetchAndPrint();
-  }, [ticket, attemptPrint, hasPrinted]);
+    doPrint();
+  }, [ticket, attemptPrint, hasPrinted, peopleWaiting]);
 
   useEffect(() => {
     if (timeLeft <= 0) {

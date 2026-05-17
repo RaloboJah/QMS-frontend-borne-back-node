@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
-import { supabase } from "../../../../shared/api/supabaseClient";
+import { apiClient } from "../../../../shared/api/apiClient";
 import "./PrioritySelection.css";
 import money1 from "../../../../assets/money_1.png";
 import money2 from "../../../../assets/money_2.png";
@@ -21,34 +21,13 @@ export const PrioritySelection: React.FC = () => {
   const [dbPriorities, setDbPriorities] = useState<any[]>([]);
 
   const basePath = slug ? `/${slug}/borne` : "/ticket";
-  const { serviceId, serviceName, agenceId, agenceName } = location.state || {};
+  const { serviceId, serviceName, agenceId, agenceName, priorities: statePriorities, schemaName } = location.state || {};
 
   useEffect(() => {
-    const fetchActivePriorities = async () => {
-      if (!agenceId) return;
-      try {
-        const { data, error } = await supabase
-          .from("agence_priority")
-          .select("*, priority(*)")
-          .eq("agence_id", agenceId)
-          .eq("is_active", true);
-
-        if (error) throw error;
-        if (data) {
-          // Extract the nested priority objects and sort by valeur
-          const sorted = data
-            .map((ap: any) => ap.priority)
-            .filter(Boolean)
-            .sort((a: any, b: any) => a.valeur - b.valeur);
-          setDbPriorities(sorted);
-        }
-      } catch (err) {
-        console.error("Error fetching active priorities:", err);
-      }
-    };
-
-    fetchActivePriorities();
-  }, [agenceId]);
+    if (statePriorities) {
+      setDbPriorities(statePriorities);
+    }
+  }, [statePriorities]);
 
   const getIcon = (priority: any) => {
     // Stable random index based on ID
@@ -88,49 +67,20 @@ export const PrioritySelection: React.FC = () => {
     isGeneratingRef.current = true;
     setIsGenerating(true);
     try {
-      const prefix = getTicketPrefix(serviceName);
-      const today = new Date().toISOString().split("T")[0];
+      const data = await apiClient.post('/public/tickets/generate', {
+        agence_id: agenceId,
+        service_id: serviceId,
+        priority_id: priority.id,
+        schema_name: schemaName
+      });
 
-      const { count, error: countError } = await supabase
-        .from("ticket")
-        .select("*", { count: "exact", head: true })
-        .eq("agence_id", agenceId)
-        .like("numero_ticket", `${prefix}%`)
-        .gte("created_at", `${today}T00:00:00Z`);
-
-      if (countError)
-        console.error("PrioritySelection: Count error:", countError);
-
-      const nextNum = (count || 0) + 1;
-      const numeroTicket = `${prefix}${String(nextNum).padStart(3, "0")}`;
-      console.log("PrioritySelection: Generated ticket number:", numeroTicket);
-
-      const { data: newTicket, error: insertError } = await supabase
-        .from("ticket")
-        .insert({
-          numero_ticket: numeroTicket,
-          agence_id: agenceId,
-          service_id: serviceId,
-          priority_id: priority.id,
-          nom_guichet: null,
-          niveau: priority.nom,
-          status: "waiting",
-        })
-        .select()
-        .single();
-
-      if (insertError) {
-        console.error("PrioritySelection: INSERT FAILED:", insertError);
-        throw insertError;
-      }
-
-      console.log("PrioritySelection: Ticket created successfully!", newTicket);
+      console.log("PrioritySelection: Ticket created successfully!", data.ticket);
 
       navigate(`${basePath}/done`, {
         state: {
-          ticket: newTicket,
-          serviceName: serviceName,
-          priorityName: priority.nom,
+          ticket: data.ticket,
+          serviceName: data.serviceName,
+          priorityName: data.priorityName,
           agenceName: agenceName,
         },
       });
